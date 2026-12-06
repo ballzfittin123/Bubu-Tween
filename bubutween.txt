@@ -3,7 +3,7 @@
 --  LocalScript -> StarterPlayer > StarterPlayerScripts
 --  Hardcoded field bounds | tween within that field only
 --  Tokens + Fruits multi-select | per-user persistence
---  Density + WalkSpeed config
+--  Density + WalkSpeed config | scrollable panel
 --=============================================================
 
 local Players          = game:GetService("Players")
@@ -351,12 +351,13 @@ local gui = new("ScreenGui", {
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, PlayerGui)
 
--- Frame is now taller to fit Density + Speed rows at the bottom.
+-- Compact frame: 28px title bar + 280px scroll viewport.
 local main = new("Frame", {
-    Size = UDim2.fromOffset(240, 478),
+    Size = UDim2.fromOffset(240, 308),
     Position = UDim2.new(0, 40, 0, 100),
     BackgroundColor3 = Color3.fromRGB(24, 20, 32),
     BorderSizePixel = 0,
+    ClipsDescendants = true,
 }, gui)
 new("UICorner", { CornerRadius = UDim.new(0, 10) }, main)
 
@@ -377,6 +378,7 @@ local titleBar = new("Frame", {
     Size = UDim2.new(1, 0, 0, 28),
     BackgroundColor3 = Color3.fromRGB(40, 30, 55),
     BorderSizePixel = 0,
+    ZIndex = 3,
 }, main)
 new("UICorner", { CornerRadius = UDim.new(0, 10) }, titleBar)
 
@@ -388,6 +390,7 @@ new("TextLabel", {
     TextColor3 = Color3.fromRGB(235, 225, 255),
     TextSize = 13, Font = Enum.Font.GothamBold,
     TextXAlignment = Enum.TextXAlignment.Left,
+    ZIndex = 3,
 }, titleBar)
 
 local minBtn = new("TextButton", {
@@ -398,6 +401,7 @@ local minBtn = new("TextButton", {
     TextColor3 = Color3.fromRGB(210, 190, 255),
     TextSize = 16, Font = Enum.Font.GothamBold,
     AutoButtonColor = false,
+    ZIndex = 4,
 }, titleBar)
 
 local miniBtn = new("TextButton", {
@@ -415,33 +419,54 @@ local miniStroke = new("UIStroke", {
 }, miniBtn)
 local miniGrad = new("UIGradient", { Color = mainGrad.Color, Rotation = 0 }, miniStroke)
 
+--=============================================================
+-- SCROLLABLE CONTENT  (everything below the title lives here)
+--=============================================================
+local content = new("ScrollingFrame", {
+    Size = UDim2.new(1, 0, 1, -28),
+    Position = UDim2.fromOffset(0, 28),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    CanvasSize = UDim2.new(0, 0, 0, 470),  -- driven by total row heights
+    ScrollBarThickness = 4,
+    ScrollBarImageColor3 = Color3.fromRGB(150, 80, 255),
+    ScrollingDirection = Enum.ScrollingDirection.Y,
+    ZIndex = 1,
+}, main)
+
+-- y cursor — increment this as rows are added.
+local Y = 8
+local function nextY(amount) Y = Y + amount end
+
 -- Main Switch
 new("TextLabel", {
-    Size = UDim2.fromOffset(110, 24), Position = UDim2.fromOffset(10, 36),
+    Size = UDim2.fromOffset(110, 24), Position = UDim2.fromOffset(10, Y),
     BackgroundTransparency = 1, Text = "Main Switch",
     TextColor3 = Color3.fromRGB(215, 205, 240), TextSize = 13,
     Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
-}, main)
+}, content)
 local switchBtn = new("TextButton", {
-    Size = UDim2.fromOffset(56, 24), Position = UDim2.new(1, -66, 0, 36),
+    Size = UDim2.fromOffset(56, 24), Position = UDim2.new(1, -66, 0, Y),
     BackgroundColor3 = Color3.fromRGB(60, 50, 80), Text = "OFF",
     TextColor3 = Color3.fromRGB(235, 225, 255), TextSize = 12,
     Font = Enum.Font.GothamBold, AutoButtonColor = false, BorderSizePixel = 0,
-}, main)
+}, content)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, switchBtn)
+nextY(32)
 
 -- Token Select
 new("TextLabel", {
-    Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, 68),
+    Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, Y),
     BackgroundTransparency = 1, Text = "Token Select",
     TextColor3 = Color3.fromRGB(215, 205, 240), TextSize = 13,
     Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
-}, main)
+}, content)
+nextY(18)
 local tokenBtn = new("TextButton", {
-    Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 86),
+    Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, Y),
     BackgroundColor3 = Color3.fromRGB(55, 45, 75), Text = "",
     AutoButtonColor = false, BorderSizePixel = 0,
-}, main)
+}, content)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, tokenBtn)
 local tokenBtnLabel = new("TextLabel", {
     Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(10, 0),
@@ -449,30 +474,32 @@ local tokenBtnLabel = new("TextLabel", {
     TextColor3 = Color3.fromRGB(235, 225, 255), TextSize = 13,
     Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
 }, tokenBtn)
+nextY(32)
 
 local tokenDropdown = new("ScrollingFrame", {
-    Size = UDim2.new(1, -20, 0, 220), Position = UDim2.fromOffset(10, 112),
+    Size = UDim2.new(1, -20, 0, 220), Position = UDim2.fromOffset(10, Y),
     BackgroundColor3 = Color3.fromRGB(35, 28, 48), BorderSizePixel = 0,
     Visible = false, ZIndex = 5,
     CanvasSize = UDim2.new(0, 0, 0, #TOKEN_GROUPS * 24),
     ScrollBarThickness = 4, ScrollBarImageColor3 = Color3.fromRGB(150, 80, 255),
     ScrollingDirection = Enum.ScrollingDirection.Y,
-}, main)
+}, content)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, tokenDropdown)
 new("UIStroke", { Thickness = 1, Color = Color3.fromRGB(120, 60, 200) }, tokenDropdown)
 
 -- Fruit Select
 new("TextLabel", {
-    Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, 120),
+    Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, Y),
     BackgroundTransparency = 1, Text = "Fruit Select",
     TextColor3 = Color3.fromRGB(215, 205, 240), TextSize = 13,
     Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
-}, main)
+}, content)
+nextY(18)
 local fruitBtn = new("TextButton", {
-    Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 138),
+    Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, Y),
     BackgroundColor3 = Color3.fromRGB(55, 45, 75), Text = "",
     AutoButtonColor = false, BorderSizePixel = 0,
-}, main)
+}, content)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, fruitBtn)
 local fruitBtnLabel = new("TextLabel", {
     Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(10, 0),
@@ -480,46 +507,48 @@ local fruitBtnLabel = new("TextLabel", {
     TextColor3 = Color3.fromRGB(235, 225, 255), TextSize = 13,
     Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
 }, fruitBtn)
+nextY(32)
 
 local fruitDropdown = new("ScrollingFrame", {
-    Size = UDim2.new(1, -20, 0, #FRUIT_GROUPS * 24),
-    Position = UDim2.fromOffset(10, 164),
+    Size = UDim2.new(1, -20, 0, #FRUIT_GROUPS * 24), Position = UDim2.fromOffset(10, Y),
     BackgroundColor3 = Color3.fromRGB(35, 28, 48), BorderSizePixel = 0,
     Visible = false, ZIndex = 5,
     CanvasSize = UDim2.new(0, 0, 0, #FRUIT_GROUPS * 24),
     ScrollBarThickness = 4, ScrollBarImageColor3 = Color3.fromRGB(150, 80, 255),
     ScrollingDirection = Enum.ScrollingDirection.Y,
-}, main)
+}, content)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, fruitDropdown)
 new("UIStroke", { Thickness = 1, Color = Color3.fromRGB(120, 60, 200) }, fruitDropdown)
 
 -- Enable All Fields
 new("TextLabel", {
-    Size = UDim2.new(1, -70, 0, 24), Position = UDim2.fromOffset(10, 172),
+    Size = UDim2.new(1, -70, 0, 24), Position = UDim2.fromOffset(10, Y),
     BackgroundTransparency = 1, Text = "Enable All Fields",
     TextColor3 = Color3.fromRGB(215, 205, 240), TextSize = 13,
     Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
-}, main)
+}, content)
 local allFieldsBtn = new("TextButton", {
-    Size = UDim2.fromOffset(56, 24), Position = UDim2.new(1, -66, 0, 172),
+    Size = UDim2.fromOffset(56, 24), Position = UDim2.new(1, -66, 0, Y),
     BackgroundColor3 = Color3.fromRGB(60, 50, 80), Text = "OFF",
     TextColor3 = Color3.fromRGB(235, 225, 255), TextSize = 12,
     Font = Enum.Font.GothamBold, AutoButtonColor = false, BorderSizePixel = 0,
-}, main)
+}, content)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, allFieldsBtn)
+nextY(30)
 
 -- Select Active Fields
 new("TextLabel", {
-    Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, 202),
+    Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, Y),
     BackgroundTransparency = 1, Text = "Select Active Fields",
     TextColor3 = Color3.fromRGB(215, 205, 240), TextSize = 13,
     Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
-}, main)
+}, content)
+nextY(18)
 local fieldBtn = new("TextButton", {
-    Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 220),
+    Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, Y),
     BackgroundColor3 = Color3.fromRGB(55, 45, 75), Text = "",
     AutoButtonColor = false, BorderSizePixel = 0,
-}, main)
+}, content)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, fieldBtn)
 local fieldBtnLabel = new("TextLabel", {
     Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(10, 0),
@@ -527,29 +556,31 @@ local fieldBtnLabel = new("TextLabel", {
     TextColor3 = Color3.fromRGB(235, 225, 255), TextSize = 13,
     Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
 }, fieldBtn)
+nextY(32)
 
 local fieldDropdown = new("ScrollingFrame", {
-    Size = UDim2.new(1, -20, 0, 200), Position = UDim2.fromOffset(10, 246),
+    Size = UDim2.new(1, -20, 0, 200), Position = UDim2.fromOffset(10, Y),
     BackgroundColor3 = Color3.fromRGB(35, 28, 48), BorderSizePixel = 0,
     Visible = false, ZIndex = 5,
     CanvasSize = UDim2.new(0, 0, 0, #FIELD_ORDER * 24),
     ScrollBarThickness = 4, ScrollBarImageColor3 = Color3.fromRGB(150, 80, 255),
     ScrollingDirection = Enum.ScrollingDirection.Y,
-}, main)
+}, content)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, fieldDropdown)
 new("UIStroke", { Thickness = 1, Color = Color3.fromRGB(120, 60, 200) }, fieldDropdown)
 
 -- Tween time
 local tweenLabel = new("TextLabel", {
-    Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, 250),
+    Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, Y),
     BackgroundTransparency = 1, Text = "Tween Time: 0.10",
     TextColor3 = Color3.fromRGB(215, 205, 240), TextSize = 13,
     Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
-}, main)
+}, content)
+nextY(20)
 local sliderArea = new("Frame", {
-    Size = UDim2.new(1, -20, 0, 16), Position = UDim2.fromOffset(10, 270),
+    Size = UDim2.new(1, -20, 0, 16), Position = UDim2.fromOffset(10, Y),
     BackgroundTransparency = 1,
-}, main)
+}, content)
 local track = new("Frame", {
     Size = UDim2.new(1, 0, 0, 6), Position = UDim2.new(0, 0, 0.5, 0),
     AnchorPoint = Vector2.new(0, 0.5),
@@ -567,6 +598,7 @@ local knob = new("Frame", {
     BackgroundColor3 = Color3.fromRGB(240, 230, 255), BorderSizePixel = 0,
 }, sliderArea)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
+nextY(26)
 
 local function refreshSlider()
     local a = (state.tweenTime - MIN_TWEEN) / (MAX_TWEEN - MIN_TWEEN)
@@ -608,30 +640,25 @@ UserInputService.InputChanged:Connect(function(input)
 end)
 
 --=============================================================
--- DENSITY / SPEED ROWS
+-- DENSITY / SPEED ROWS  (matched to the main-switch layout)
 --=============================================================
 local function makeSwitchRow(parent, labelText, yPos, getState, setState)
-    local row = new("Frame", {
-        Size = UDim2.new(1, -20, 0, 24), Position = UDim2.fromOffset(10, yPos),
-        BackgroundTransparency = 1,
+    new("TextLabel", {
+        Size = UDim2.new(1, -70, 0, 24), Position = UDim2.fromOffset(10, yPos),
+        BackgroundTransparency = 1, Text = labelText,
+        TextColor3 = Color3.fromRGB(215, 205, 240), TextSize = 13,
+        Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
     }, parent)
 
-    new("TextLabel", {
-        Size = UDim2.new(1, -60, 1, 0), BackgroundTransparency = 1,
-        Text = labelText, TextColor3 = Color3.fromRGB(215, 205, 240),
-        TextSize = 13, Font = Enum.Font.Gotham,
-        TextXAlignment = Enum.TextXAlignment.Left,
-    }, row)
-
     local btn = new("TextButton", {
-        Size = UDim2.fromOffset(56, 24), Position = UDim2.new(1, 0, 0, 0),
+        Size = UDim2.fromOffset(56, 24), Position = UDim2.new(1, -66, 0, yPos),
         BackgroundColor3 = getState() and Color3.fromRGB(90, 200, 120)
                                or Color3.fromRGB(60, 50, 80),
         Text = getState() and "ON" or "OFF",
         TextColor3 = Color3.fromRGB(235, 225, 255),
         TextSize = 12, Font = Enum.Font.GothamBold,
         AutoButtonColor = false, BorderSizePixel = 0,
-    }, row)
+    }, parent)
     new("UICorner", { CornerRadius = UDim.new(0, 6) }, btn)
 
     btn.MouseButton1Click:Connect(function()
@@ -721,12 +748,10 @@ local function makeSliderRow(parent, labelText, yPos, minVal, maxVal, step,
             applyInput(input)
         end
     end)
-
-    return label, area
 end
 
--- Density rows
-makeSwitchRow(main, "Density Enabled", 292,
+-- Density block
+makeSwitchRow(content, "Density Enabled", Y,
     function() return state.densityEnabled end,
     function(v)
         state.densityEnabled = v
@@ -735,7 +760,9 @@ makeSwitchRow(main, "Density Enabled", 292,
         end
     end
 )
-makeSliderRow(main, "Density", 320, MIN_DENSITY, MAX_DENSITY, 0.1,
+nextY(30)
+
+makeSliderRow(content, "Density", Y, MIN_DENSITY, MAX_DENSITY, 0.1,
     function() return state.densityValue end,
     function(v)
         state.densityValue = v
@@ -745,9 +772,10 @@ makeSliderRow(main, "Density", 320, MIN_DENSITY, MAX_DENSITY, 0.1,
     end,
     false
 )
+nextY(46)
 
--- Speed rows
-makeSwitchRow(main, "Speed Enabled", 364,
+-- Speed block
+makeSwitchRow(content, "Speed Enabled", Y,
     function() return state.speedEnabled end,
     function(v)
         state.speedEnabled = v
@@ -756,7 +784,9 @@ makeSwitchRow(main, "Speed Enabled", 364,
         end
     end
 )
-makeSliderRow(main, "WalkSpeed", 392, MIN_SPEED, MAX_SPEED, 1,
+nextY(30)
+
+makeSliderRow(content, "WalkSpeed", Y, MIN_SPEED, MAX_SPEED, 1,
     function() return state.speedValue end,
     function(v)
         state.speedValue = v
@@ -767,6 +797,10 @@ makeSliderRow(main, "WalkSpeed", 392, MIN_SPEED, MAX_SPEED, 1,
     end,
     true
 )
+nextY(46)
+
+-- Commit final canvas height (+8px bottom padding).
+content.CanvasSize = UDim2.new(0, 0, 0, Y + 8)
 
 --=============================================================
 -- DROPDOWN COORDINATION + LABELS
@@ -1151,12 +1185,11 @@ local function pickTarget(origin, playerField)
 end
 
 --=============================================================
--- CHARACTER HOOKS  (density + speed re-apply on respawn)
+-- CHARACTER HOOKS
 --=============================================================
 if LocalPlayer.Character then onCharacter(LocalPlayer.Character) end
 LocalPlayer.CharacterAdded:Connect(onCharacter)
 
--- Periodic save fallback + save on teleport
 LocalPlayer.OnTeleport:Connect(saveConfig)
 task.spawn(function()
     while true do

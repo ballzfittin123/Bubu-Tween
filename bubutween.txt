@@ -2,7 +2,8 @@
 --  Jelly's Farming Script
 --  LocalScript -> StarterPlayer > StarterPlayerScripts
 --  Hardcoded field bounds | tween within that field only
---  Tokens + Fruits multi-select, per-user persistence
+--  Tokens + Fruits multi-select | per-user persistence
+--  Density + WalkSpeed config
 --=============================================================
 
 local Players          = game:GetService("Players")
@@ -59,9 +60,9 @@ end
 
 --=============================================================
 -- HARDCODED FIELD BOUNDS  (X/Z only, Y ignored)
---  Each entry: name, x1, z1, x2, z2  (corners in any order)
 --=============================================================
 local FIELD_DEFS = {
+    { name = "Dandelion",    x1 = -106, z1 = 180, x2 = 47,   z2 = 260 },
     { name = "Pepper",       x1 = -536, z1 = 592, x2 = -442, z2 = 472 },
     { name = "Coconut",      x1 = -190, z1 = 512, x2 = -321, z2 = 422 },
     { name = "Sunflower",    x1 = -255, z1 = 246, x2 = -170, z2 = 102 },
@@ -80,7 +81,6 @@ local FIELD_DEFS = {
     { name = "Stump",        x1 = 364,  z1 = -115, x2 = 482,  z2 = -230 },
 }
 
--- Pre-compute normalised min/max bounds + a name-indexed lookup.
 local FIELDS = {}
 local FIELD_ORDER = {}
 for _, def in ipairs(FIELD_DEFS) do
@@ -98,6 +98,9 @@ local MIN_TWEEN, MAX_TWEEN = 0.05, 0.50
 local INITIAL_SCAN_DELAY   = 1.0
 local POLL_INTERVAL        = 0.1
 
+local MIN_DENSITY, MAX_DENSITY = 0.7, 2.0
+local MIN_SPEED, MAX_SPEED     = 90, 150
+
 local function sanitiseFilename(name)
     return (name:gsub("[^%w_%-%.]", "_"))
 end
@@ -111,7 +114,11 @@ local state = {
     tweenTime     = 0.10,
     minimized     = false,
     lastField     = nil,
-    enableAllFields = false,  -- OFF = only selected fields; ON = every field
+    enableAllFields = false,
+    densityEnabled  = false,
+    densityValue    = 1.0,
+    speedEnabled    = false,
+    speedValue      = 140,
 }
 
 local selectedTokens = {}
@@ -145,6 +152,58 @@ local function assetIdOf(str)
     if type(str) ~= "string" then return nil end
     local digits = str:match("%d+")
     return digits and tonumber(digits) or nil
+end
+
+--=============================================================
+-- DENSITY + WALKSPEED
+--=============================================================
+local function applyDensity(character)
+    if not state.densityEnabled then return end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not hrp then return end
+
+    for _, part in ipairs(character:GetDescendants()) do
+        if part:IsA("BasePart") then
+            local cur = part.CurrentPhysicalProperties
+            part.CustomPhysicalProperties = PhysicalProperties.new(
+                state.densityValue,
+                cur and cur.Friction or 0.3,
+                cur and cur.Elasticity or 0.5,
+                1, 1
+            )
+        end
+    end
+end
+
+local speedConns = {}
+
+local function lockWalkSpeed(character)
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+
+    if speedConns[humanoid] then
+        speedConns[humanoid]:Disconnect()
+        speedConns[humanoid] = nil
+    end
+
+    if not state.speedEnabled then return end
+
+    humanoid.WalkSpeed = state.speedValue
+    speedConns[humanoid] = humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+        if state.speedEnabled and humanoid.WalkSpeed ~= state.speedValue then
+            humanoid.WalkSpeed = state.speedValue
+        end
+    end)
+end
+
+local function onCharacter(character)
+    if state.densityEnabled then
+        task.spawn(applyDensity, character)
+    end
+    if state.speedEnabled then
+        lockWalkSpeed(character)
+    end
 end
 
 --=============================================================
@@ -221,6 +280,18 @@ local function loadConfig()
     if type(data.tweenTime) == "number" then
         state.tweenTime = math.clamp(data.tweenTime, MIN_TWEEN, MAX_TWEEN)
     end
+    if type(data.densityEnabled) == "boolean" then
+        state.densityEnabled = data.densityEnabled
+    end
+    if type(data.densityValue) == "number" then
+        state.densityValue = math.clamp(data.densityValue, MIN_DENSITY, MAX_DENSITY)
+    end
+    if type(data.speedEnabled) == "boolean" then
+        state.speedEnabled = data.speedEnabled
+    end
+    if type(data.speedValue) == "number" then
+        state.speedValue = math.clamp(data.speedValue, MIN_SPEED, MAX_SPEED)
+    end
     if type(data.tokens) == "table" then
         for k, v in pairs(data.tokens) do
             local gi = tonumber(k)
@@ -256,6 +327,10 @@ local function saveConfig()
         enabled         = state.running,
         enableAllFields = state.enableAllFields,
         tweenTime       = state.tweenTime,
+        densityEnabled  = state.densityEnabled,
+        densityValue    = state.densityValue,
+        speedEnabled    = state.speedEnabled,
+        speedValue      = state.speedValue,
         tokens          = tMap,
         fruits          = fMap,
         fields          = fldMap,
@@ -276,9 +351,9 @@ local gui = new("ScreenGui", {
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, PlayerGui)
 
--- Taller frame: switch / tokens / fruits / enable-all / fields / tween
+-- Frame is now taller to fit Density + Speed rows at the bottom.
 local main = new("Frame", {
-    Size = UDim2.fromOffset(240, 318),
+    Size = UDim2.fromOffset(240, 478),
     Position = UDim2.new(0, 40, 0, 100),
     BackgroundColor3 = Color3.fromRGB(24, 20, 32),
     BorderSizePixel = 0,
@@ -418,7 +493,7 @@ local fruitDropdown = new("ScrollingFrame", {
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, fruitDropdown)
 new("UIStroke", { Thickness = 1, Color = Color3.fromRGB(120, 60, 200) }, fruitDropdown)
 
--- Enable All Fields switch
+-- Enable All Fields
 new("TextLabel", {
     Size = UDim2.new(1, -70, 0, 24), Position = UDim2.fromOffset(10, 172),
     BackgroundTransparency = 1, Text = "Enable All Fields",
@@ -433,7 +508,7 @@ local allFieldsBtn = new("TextButton", {
 }, main)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, allFieldsBtn)
 
--- Select Active Fields multi-select
+-- Select Active Fields
 new("TextLabel", {
     Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, 202),
     BackgroundTransparency = 1, Text = "Select Active Fields",
@@ -533,6 +608,167 @@ UserInputService.InputChanged:Connect(function(input)
 end)
 
 --=============================================================
+-- DENSITY / SPEED ROWS
+--=============================================================
+local function makeSwitchRow(parent, labelText, yPos, getState, setState)
+    local row = new("Frame", {
+        Size = UDim2.new(1, -20, 0, 24), Position = UDim2.fromOffset(10, yPos),
+        BackgroundTransparency = 1,
+    }, parent)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, -60, 1, 0), BackgroundTransparency = 1,
+        Text = labelText, TextColor3 = Color3.fromRGB(215, 205, 240),
+        TextSize = 13, Font = Enum.Font.Gotham,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, row)
+
+    local btn = new("TextButton", {
+        Size = UDim2.fromOffset(56, 24), Position = UDim2.new(1, 0, 0, 0),
+        BackgroundColor3 = getState() and Color3.fromRGB(90, 200, 120)
+                               or Color3.fromRGB(60, 50, 80),
+        Text = getState() and "ON" or "OFF",
+        TextColor3 = Color3.fromRGB(235, 225, 255),
+        TextSize = 12, Font = Enum.Font.GothamBold,
+        AutoButtonColor = false, BorderSizePixel = 0,
+    }, row)
+    new("UICorner", { CornerRadius = UDim.new(0, 6) }, btn)
+
+    btn.MouseButton1Click:Connect(function()
+        setState(not getState())
+        if getState() then
+            btn.Text = "ON"
+            btn.BackgroundColor3 = Color3.fromRGB(90, 200, 120)
+        else
+            btn.Text = "OFF"
+            btn.BackgroundColor3 = Color3.fromRGB(60, 50, 80)
+        end
+        saveConfig()
+    end)
+end
+
+local function makeSliderRow(parent, labelText, yPos, minVal, maxVal, step,
+                             getValue, setValue, isInt)
+    local label = new("TextLabel", {
+        Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, yPos),
+        BackgroundTransparency = 1,
+        Text = string.format("%s: %s", labelText,
+            isInt and tostring(getValue()) or string.format("%.2f", getValue())),
+        TextColor3 = Color3.fromRGB(215, 205, 240), TextSize = 13,
+        Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
+    }, parent)
+
+    local area = new("Frame", {
+        Size = UDim2.new(1, -20, 0, 16), Position = UDim2.fromOffset(10, yPos + 20),
+        BackgroundTransparency = 1,
+    }, parent)
+    local barTrack = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 6), Position = UDim2.new(0, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(0, 0.5),
+        BackgroundColor3 = Color3.fromRGB(55, 45, 75), BorderSizePixel = 0,
+    }, area)
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, barTrack)
+    local barFill = new("Frame", {
+        BackgroundColor3 = Color3.fromRGB(150, 80, 255), BorderSizePixel = 0,
+    }, barTrack)
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, barFill)
+    local barKnob = new("Frame", {
+        Size = UDim2.fromOffset(12, 12), AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundColor3 = Color3.fromRGB(240, 230, 255), BorderSizePixel = 0,
+    }, area)
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, barKnob)
+
+    local function refreshBar()
+        local a = (getValue() - minVal) / (maxVal - minVal)
+        barFill.Size = UDim2.new(a, 0, 1, 0)
+        barKnob.Position = UDim2.new(a, 0, 0.5, 0)
+        label.Text = string.format("%s: %s", labelText,
+            isInt and tostring(getValue()) or string.format("%.2f", getValue()))
+    end
+    refreshBar()
+
+    local dragging = false
+    local function applyInput(input)
+        local rel = (input.Position.X - area.AbsolutePosition.X)
+                    / math.max(area.AbsoluteSize.X, 1)
+        local a = math.clamp(rel, 0, 1)
+        local raw = minVal + a * (maxVal - minVal)
+        local v = math.floor(raw / step + 0.5) * step
+        v = math.clamp(v, minVal, maxVal)
+        if isInt then v = math.floor(v) else
+            v = tonumber(string.format("%.2f", v))
+        end
+        setValue(v)
+        refreshBar()
+    end
+
+    area.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            applyInput(input)
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End and dragging then
+                    dragging = false
+                    saveConfig()
+                end
+            end)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch) then
+            applyInput(input)
+        end
+    end)
+
+    return label, area
+end
+
+-- Density rows
+makeSwitchRow(main, "Density Enabled", 292,
+    function() return state.densityEnabled end,
+    function(v)
+        state.densityEnabled = v
+        if v and LocalPlayer.Character then
+            task.spawn(applyDensity, LocalPlayer.Character)
+        end
+    end
+)
+makeSliderRow(main, "Density", 320, MIN_DENSITY, MAX_DENSITY, 0.1,
+    function() return state.densityValue end,
+    function(v)
+        state.densityValue = v
+        if state.densityEnabled and LocalPlayer.Character then
+            applyDensity(LocalPlayer.Character)
+        end
+    end,
+    false
+)
+
+-- Speed rows
+makeSwitchRow(main, "Speed Enabled", 364,
+    function() return state.speedEnabled end,
+    function(v)
+        state.speedEnabled = v
+        if v and LocalPlayer.Character then
+            lockWalkSpeed(LocalPlayer.Character)
+        end
+    end
+)
+makeSliderRow(main, "WalkSpeed", 392, MIN_SPEED, MAX_SPEED, 1,
+    function() return state.speedValue end,
+    function(v)
+        state.speedValue = v
+        if state.speedEnabled and LocalPlayer.Character then
+            local h = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            if h then h.WalkSpeed = v end
+        end
+    end,
+    true
+)
+
+--=============================================================
 -- DROPDOWN COORDINATION + LABELS
 --=============================================================
 local function closeAllDropdowns()
@@ -616,23 +852,10 @@ for gi, group in ipairs(FRUIT_GROUPS) do
         function() return selectedFruits[gi] end,
         function(v) selectedFruits[gi] = v; refreshFruitBtnLabel() end)
 end
-for _, name in ipairs(FIELD_ORDER) do
-    makeCheckboxRow(fieldDropdown, 0, name,
+for i, name in ipairs(FIELD_ORDER) do
+    makeCheckboxRow(fieldDropdown, (i - 1) * 24, name,
         function() return selectedFields[name] end,
         function(v) selectedFields[name] = v; refreshFieldBtnLabel() end)
-end
--- Reposition field rows so each name sits at its index.
-for i, child in ipairs(fieldDropdown:GetChildren()) do
-    if child:IsA("TextButton") then
-        local idx = nil
-        for j, name in ipairs(FIELD_ORDER) do
-            if child:FindFirstChildOfClass("TextLabel")
-               and child:FindFirstChildOfClass("TextLabel").Text == name then
-                idx = j; break
-            end
-        end
-        if idx then child.Position = UDim2.fromOffset(0, (idx - 1) * 24) end
-    end
 end
 
 tokenBtn.MouseButton1Click:Connect(function()
@@ -790,9 +1013,6 @@ if #scanRoots == 0 then scanRoots = { workspace } end
 
 --=============================================================
 -- ELIGIBILITY
---  Token/fruit must be in the SAME field as the player.
---  Field must be "active" per Enable All Fields / Select Active Fields.
---  Selection checkbox for the correct kind must also be enabled.
 --=============================================================
 local function isEligible(part, info, playerField)
     if not info or not playerField then return false end
@@ -929,6 +1149,21 @@ local function pickTarget(origin, playerField)
     local e = priorityList[1]
     return e and e.part or nil
 end
+
+--=============================================================
+-- CHARACTER HOOKS  (density + speed re-apply on respawn)
+--=============================================================
+if LocalPlayer.Character then onCharacter(LocalPlayer.Character) end
+LocalPlayer.CharacterAdded:Connect(onCharacter)
+
+-- Periodic save fallback + save on teleport
+LocalPlayer.OnTeleport:Connect(saveConfig)
+task.spawn(function()
+    while true do
+        task.wait(30)
+        saveConfig()
+    end
+end)
 
 --=============================================================
 -- MAIN LOOP

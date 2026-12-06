@@ -351,7 +351,6 @@ local gui = new("ScreenGui", {
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, PlayerGui)
 
--- Compact frame: 28px title bar + 280px scroll viewport.
 local main = new("Frame", {
     Size = UDim2.fromOffset(240, 308),
     Position = UDim2.new(0, 40, 0, 100),
@@ -420,25 +419,24 @@ local miniStroke = new("UIStroke", {
 local miniGrad = new("UIGradient", { Color = mainGrad.Color, Rotation = 0 }, miniStroke)
 
 --=============================================================
--- SCROLLABLE CONTENT  (everything below the title lives here)
+-- SCROLLABLE CONTENT
 --=============================================================
 local content = new("ScrollingFrame", {
     Size = UDim2.new(1, 0, 1, -28),
     Position = UDim2.fromOffset(0, 28),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
-    CanvasSize = UDim2.new(0, 0, 0, 470),  -- driven by total row heights
+    CanvasSize = UDim2.new(0, 0, 0, 470),
     ScrollBarThickness = 4,
     ScrollBarImageColor3 = Color3.fromRGB(150, 80, 255),
     ScrollingDirection = Enum.ScrollingDirection.Y,
     ZIndex = 1,
 }, main)
 
--- y cursor — increment this as rows are added.
 local Y = 8
 local function nextY(amount) Y = Y + amount end
 
--- Main Switch
+-- Tween Switch (renamed from Main Switch)
 new("TextLabel", {
     Size = UDim2.fromOffset(110, 24), Position = UDim2.fromOffset(10, Y),
     BackgroundTransparency = 1, Text = "Tween Switch",
@@ -640,7 +638,7 @@ UserInputService.InputChanged:Connect(function(input)
 end)
 
 --=============================================================
--- DENSITY / SPEED ROWS  (matched to the main-switch layout)
+-- DENSITY / SPEED ROWS
 --=============================================================
 local function makeSwitchRow(parent, labelText, yPos, getState, setState)
     new("TextLabel", {
@@ -799,7 +797,6 @@ makeSliderRow(content, "WalkSpeed", Y, MIN_SPEED, MAX_SPEED, 1,
 )
 nextY(46)
 
--- Commit final canvas height (+8px bottom padding).
 content.CanvasSize = UDim2.new(0, 0, 0, Y + 8)
 
 --=============================================================
@@ -995,7 +992,7 @@ makeDraggable(titleBar, main)
 makeDraggable(miniBtn, miniBtn)
 
 --=============================================================
--- MAIN SWITCH
+-- TWEEN SWITCH  (renamed from Main Switch)
 --=============================================================
 local function refreshSwitch()
     if state.running then
@@ -1166,6 +1163,25 @@ task.spawn(function()
 end)
 
 --=============================================================
+-- APPLY LOADED SETTINGS ON LAUNCH
+--  The GUI was built from `state` (which was already populated by
+--  loadConfig), so visuals are correct. This block additionally
+--  applies the *functional* effects (density, walkspeed) to the
+--  character as soon as the script starts, without requiring the
+--  user to toggle anything.
+--=============================================================
+if LocalPlayer.Character then onCharacter(LocalPlayer.Character) end
+LocalPlayer.CharacterAdded:Connect(onCharacter)
+
+LocalPlayer.OnTeleport:Connect(saveConfig)
+task.spawn(function()
+    while true do
+        task.wait(30)
+        saveConfig()
+    end
+end)
+
+--=============================================================
 -- PICK TARGET
 --=============================================================
 local function pickTarget(origin, playerField)
@@ -1183,20 +1199,6 @@ local function pickTarget(origin, playerField)
     local e = priorityList[1]
     return e and e.part or nil
 end
-
---=============================================================
--- CHARACTER HOOKS
---=============================================================
-if LocalPlayer.Character then onCharacter(LocalPlayer.Character) end
-LocalPlayer.CharacterAdded:Connect(onCharacter)
-
-LocalPlayer.OnTeleport:Connect(saveConfig)
-task.spawn(function()
-    while true do
-        task.wait(30)
-        saveConfig()
-    end
-end)
 
 --=============================================================
 -- MAIN LOOP

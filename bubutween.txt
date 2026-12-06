@@ -176,24 +176,60 @@ local function applyDensity(character)
     end
 end
 
+-- WalkSpeed lock. Two-stage apply:
+--  1) Defer the first assignment so the game's spawn sequence (which
+--     resets WalkSpeed) finishes first.
+--  2) Keep a persistent tick that re-asserts the target speed while
+--     enabled, in case an external override slips past the signal.
 local speedConns = {}
+local speedTicks = {}
 
-local function lockWalkSpeed(character)
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-    if not humanoid then return end
-
+local function stopWalkSpeedLock(humanoid)
     if speedConns[humanoid] then
         speedConns[humanoid]:Disconnect()
         speedConns[humanoid] = nil
     end
+    if speedTicks[humanoid] then
+        speedTicks[humanoid] = nil  -- loop checks this to stop
+    end
+end
+
+local function lockWalkSpeed(character)
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+
+    stopWalkSpeedLock(humanoid)
 
     if not state.speedEnabled then return end
 
-    humanoid.WalkSpeed = state.speedValue
+    local target = state.speedValue
+
+    -- Immediate set (may be overwritten by spawn, hence the deferred one).
+    humanoid.WalkSpeed = target
+
     speedConns[humanoid] = humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
-        if state.speedEnabled and humanoid.WalkSpeed ~= state.speedValue then
+        if state.speedEnabled and humanoid.WalkSpeed ~= target then
+            humanoid.WalkSpeed = target
+        end
+    end)
+
+    -- Deferred re-apply after spawn settles.
+    task.delay(0.5, function()
+        if humanoid.Parent and state.speedEnabled then
             humanoid.WalkSpeed = state.speedValue
         end
+    end)
+
+    -- Persistent watchdog: re-assert every 0.25s while enabled.
+    speedTicks[humanoid] = true
+    task.spawn(function()
+        while speedTicks[humanoid] and humanoid.Parent and state.speedEnabled do
+            if humanoid.WalkSpeed ~= state.speedValue then
+                humanoid.WalkSpeed = state.speedValue
+            end
+            task.wait(0.25)
+        end
+        speedTicks[humanoid] = nil
     end)
 end
 
@@ -436,7 +472,7 @@ local content = new("ScrollingFrame", {
 local Y = 8
 local function nextY(amount) Y = Y + amount end
 
--- Tween Switch (renamed from Main Switch)
+-- Tween Switch  (renamed from "Main Switch")
 new("TextLabel", {
     Size = UDim2.fromOffset(110, 24), Position = UDim2.fromOffset(10, Y),
     BackgroundTransparency = 1, Text = "Tween Switch",
@@ -779,6 +815,10 @@ makeSwitchRow(content, "Speed Enabled", Y,
         state.speedEnabled = v
         if v and LocalPlayer.Character then
             lockWalkSpeed(LocalPlayer.Character)
+        else
+            local char = LocalPlayer.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hum then stopWalkSpeedLock(hum) end
         end
     end
 )
@@ -992,7 +1032,7 @@ makeDraggable(titleBar, main)
 makeDraggable(miniBtn, miniBtn)
 
 --=============================================================
--- TWEEN SWITCH  (renamed from Main Switch)
+-- TWEEN SWITCH
 --=============================================================
 local function refreshSwitch()
     if state.running then
@@ -1163,25 +1203,6 @@ task.spawn(function()
 end)
 
 --=============================================================
--- APPLY LOADED SETTINGS ON LAUNCH
---  The GUI was built from `state` (which was already populated by
---  loadConfig), so visuals are correct. This block additionally
---  applies the *functional* effects (density, walkspeed) to the
---  character as soon as the script starts, without requiring the
---  user to toggle anything.
---=============================================================
-if LocalPlayer.Character then onCharacter(LocalPlayer.Character) end
-LocalPlayer.CharacterAdded:Connect(onCharacter)
-
-LocalPlayer.OnTeleport:Connect(saveConfig)
-task.spawn(function()
-    while true do
-        task.wait(30)
-        saveConfig()
-    end
-end)
-
---=============================================================
 -- PICK TARGET
 --=============================================================
 local function pickTarget(origin, playerField)
@@ -1199,6 +1220,24 @@ local function pickTarget(origin, playerField)
     local e = priorityList[1]
     return e and e.part or nil
 end
+
+--=============================================================
+-- CHARACTER HOOKS
+--=============================================================
+if LocalPlayer.Character then onCharacter(LocalPlayer.Character) end
+LocalPlayer.CharacterAdded:Connect(function(char)
+    -- Wait for the humanoid so the lock targets a live one.
+    char:WaitForChild("Humanoid", 5)
+    onCharacter(char)
+end)
+
+LocalPlayer.OnTeleport:Connect(saveConfig)
+task.spawn(function()
+    while true do
+        task.wait(30)
+        saveConfig()
+    end
+end)
 
 --=============================================================
 -- MAIN LOOP

@@ -441,7 +441,7 @@ local function nextY(amount) Y = Y + amount end
 -- Main Switch
 new("TextLabel", {
     Size = UDim2.fromOffset(110, 24), Position = UDim2.fromOffset(10, Y),
-    BackgroundTransparency = 1, Text = "Main Switch",
+    BackgroundTransparency = 1, Text = "Tween Switch",
     TextColor3 = Color3.fromRGB(215, 205, 240), TextSize = 13,
     Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
 }, content)

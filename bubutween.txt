@@ -18,8 +18,8 @@ local PlayerGui   = LocalPlayer:WaitForChild("PlayerGui")
 -- CONFIG
 --=============================================================
 local TOKEN_GROUPS = {
-    { name = "Festive Blessing", ids = { 2652424756 } },
-    { name = "Beesmas Cheer",    ids = { 2652364571 } },
+    { name = "Festive Blessing", ids = { 2652424740 } },
+    { name = "Beesmas Cheer",    ids = { 2652364563 } },
     { name = "Melody",           ids = { 253828517  } },
     { name = "Bear Morph",       ids = {
         1472580249, 1472491940, 2032949183,
